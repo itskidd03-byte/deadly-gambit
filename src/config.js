@@ -31,7 +31,7 @@ export const SIDE_NAMES = {
 
 export const PIECE_SCALES = {
   p: 0.82,
-  r: 0.9,
+  r: 1.1,
   n: 0.86,
   b: 0.92,
   q: 0.9,

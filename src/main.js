@@ -1227,8 +1227,12 @@ function launchFpsCapture(move, mode, shooterRoot, victimRoot, capturedSquare) {
   const sScale = shooterRoot.userData.scale;
   const vScale = victimRoot.userData.scale;
   // Camera sits at the shooter's eye line, facing the victim.
-  const eyePos = new THREE.Vector3(0, 1.04 * sScale, 0.14 * sScale).applyMatrix4(shooterRoot.matrixWorld);
-  const aimPoint = new THREE.Vector3(0, 0.82 * vScale, 0.02 * vScale).applyMatrix4(victimRoot.matrixWorld);
+  // The knight rides a horse, so the eye and aim point sit higher.
+  const shooterEye = shooterRoot.userData.pieceType === 'n' ? 1.28 : 1.04;
+  const victimAimY = victimRoot.userData.pieceType === 'n' ? 1.05 : 0.82;
+  const victimAimZ = victimRoot.userData.pieceType === 'n' ? 0.16 : 0.02;
+  const eyePos = new THREE.Vector3(0, shooterEye * sScale, 0.14 * sScale).applyMatrix4(shooterRoot.matrixWorld);
+  const aimPoint = new THREE.Vector3(0, victimAimY * vScale, victimAimZ * vScale).applyMatrix4(victimRoot.matrixWorld);
   const baseQuat = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(eyePos, aimPoint, UP));
   const def = WEAPON_DEFS[move.piece] || WEAPON_DEFS.p;
 

@@ -97,7 +97,7 @@ export function posePiece(root, time, dt) {
   let legR = 0;
   let kneeL = 0.07;
   let kneeR = 0.07;
-  let waistY = 0.54 + breathe;
+  let waistY = (rig.waistBase ?? 0.54) + breathe;
   let leanX = 0.02 + (type === 'k' ? -0.025 : 0);
   let waistYaw = Math.sin(t * 0.3 + 0.4) * 0.025;
   let torsoRoll = sway * 0.8;
@@ -192,10 +192,18 @@ export function posePiece(root, time, dt) {
     waistYaw *= 1 - dead;
   }
 
-  if (rig.legL) rig.legL.rotation.x = legL;
-  if (rig.legR) rig.legR.rotation.x = legR;
-  if (rig.kneeL) rig.kneeL.rotation.x = kneeL;
-  if (rig.kneeR) rig.kneeR.rotation.x = kneeR;
+  if (!rig.mounted) {
+    if (rig.legL) rig.legL.rotation.x = legL;
+    if (rig.legR) rig.legR.rotation.x = legR;
+    if (rig.kneeL) rig.kneeL.rotation.x = kneeL;
+    if (rig.kneeR) rig.kneeR.rotation.x = kneeR;
+  }
+  if (rig.horseLegs && rig.horseLegs.length) {
+    const hAmp = (0.32 + run * 0.3) * gait;
+    for (const hl of rig.horseLegs) {
+      hl.rotation.x = Math.sin(ph + (hl.userData.phase || 0)) * hAmp;
+    }
+  }
   rig.upper.position.set(0, waistY, 0);
   rig.upper.rotation.set(leanX, waistYaw, 0);
   rig.upperInner.rotation.z = torsoRoll;
