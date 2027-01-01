@@ -120,6 +120,16 @@ async function main() {
       return { mode: window.__dg.fps.mode, weapon: window.__dg.fps.weapon.name, undoDisabled: document.getElementById('undo-btn').disabled };
     });
     assert(fpsInfo.mode === 'player' && fpsInfo.undoDisabled, 'Capture opens in player first-person mode');
+    await page.mouse.move(480, 300);
+    await page.evaluate(() => {
+      const f = window.__dg.fps;
+      f.readyAt = 0;
+      f.activeStart = performance.now();
+      f.nextShotAt = 0;
+      f.yaw = 0;
+      f.pitch = 0;
+      f.aimNdc.set(0, 0);
+    });
     console.log('.. fps active, clicking');
     await page.mouse.click(480, 300);
     console.log('.. clicked');
@@ -329,8 +339,13 @@ async function main() {
 
     // Tap the FIRE button.
     await mp.evaluate(() => {
-      window.__dg.fps.readyAt = 0;
-      window.__dg.fps.activeStart = performance.now();
+      const f = window.__dg.fps;
+      f.readyAt = 0;
+      f.activeStart = performance.now();
+      f.nextShotAt = 0;
+      f.yaw = 0;
+      f.pitch = 0;
+      f.aimNdc.set(0, 0);
     });
     await mp.touchscreen.tap(touchUi.box.x + touchUi.box.w / 2, touchUi.box.y + touchUi.box.h / 2);
     await mp.waitForFunction(() => window.__dg.stats.hits >= 1, null, { timeout: 240000, polling: 100 });
@@ -349,6 +364,32 @@ async function main() {
     await mctx.close();
 
     console.log('SMOKE TEST PASSED');
+  } catch (err) {
+    const pg = globalThis.__dbgPage;
+    if (pg) {
+      try {
+        const d = await pg.evaluate(() => {
+          const g = window.__dg || {};
+          const f = g.fps;
+          const el = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+          return {
+            state: g.state,
+            busy: g.busy,
+            hist: g.chess ? g.chess.history() : null,
+            stats: g.stats ? { ...g.stats } : null,
+            pieces: g.pieceRoots ? g.pieceRoots.size : null,
+            briefingOpen: g.briefingOpen,
+            el: el ? el.id || el.tagName : null,
+            size: [window.innerWidth, window.innerHeight],
+            fps: f ? { phase: f.phase, mode: f.mode, hit: f.hit, shots: f.shots, locked: f.locked, readyAt: f.readyAt, nextShotAt: f.nextShotAt, yaw: f.yaw, pitch: f.pitch, aim: [f.aimNdc.x, f.aimNdc.y] } : null,
+          };
+        });
+        console.error('DEBUG STATE', JSON.stringify(d));
+      } catch (e) {
+        console.error('DEBUG STATE failed', e.message);
+      }
+    }
+    throw err;
   } finally {
     if (browser) await browser.close().catch(() => {});
     server.kill();
