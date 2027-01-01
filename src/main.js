@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Chess } from 'chess.js';
-import { World } from './world.js';
+import { World, THEMES } from './world.js';
 import { createPiece, pieceSeed } from './pieces.js';
 import { WEAPON_DEFS, createViewmodels } from './weapons.js';
 import { posePiece, setAim, setDead, setGait, triggerRecoil } from './anim.js';
@@ -32,7 +32,25 @@ const ui = {
   turnSub: $('turn-sub'),
   soundBtn: $('sound-btn'),
   soundLabel: $('sound-label'),
+  helpBtn: $('help-btn'),
+  undoBtn: $('undo-btn'),
   newGameBtn: $('new-game-btn'),
+  panelIvory: $('panel-ivory'),
+  panelCrimson: $('panel-crimson'),
+  ivoryYouTag: $('ivory-you-tag'),
+  crimsonYouTag: $('crimson-you-tag'),
+  ivoryRole: $('ivory-role'),
+  crimsonRole: $('crimson-role'),
+  ivoryLossLabel: $('ivory-loss-label'),
+  crimsonLossLabel: $('crimson-loss-label'),
+  touchFire: $('touch-fire'),
+  briefing: $('briefing'),
+  briefingKicker: $('briefing-kicker'),
+  briefingStart: $('briefing-start'),
+  briefingClose: $('briefing-close'),
+  optSide: $('opt-side'),
+  optDifficulty: $('opt-difficulty'),
+  optTheme: $('opt-theme'),
   ivoryCaptured: $('ivory-captured'),
   crimsonCaptured: $('crimson-captured'),
   ivoryScore: $('ivory-score'),
@@ -89,7 +107,12 @@ const FALL_MS = 760;
 const FINISH_AFTER_HIT_MS = 1400;
 const PROMPT_LOCKED = 'MOVE MOUSE TO AIM · CLICK TO FIRE';
 const PROMPT_FREE = 'PUT THE CROSSHAIR ON THE TARGET · CLICK TO FIRE';
-const PROMPT_TOUCH = 'TAP THE TARGET TO FIRE';
+const PROMPT_TOUCH = 'DRAG TO AIM · TAP OR PRESS FIRE TO SHOOT';
+const STORE_SETTINGS = 'dg-settings-v1';
+const STORE_SAVE = 'dg-save-v1';
+const STORE_BRIEFING = 'dg-briefing-seen';
+const DIFFICULTIES = ['easy', 'normal', 'hard'];
+const settings = { side: 'w', difficulty: 'normal', theme: 'warroom' };
 
 const chess = new Chess();
 const canvas = ui.canvas;
@@ -125,6 +148,11 @@ let fps = null;
 let aimWindup = null;
 let cameraAnim = null;
 let fallbackTimer = 0;
+let playerColor = 'w';
+let aiColor = 'b';
+let briefingOpen = false;
+let touchDrag = null;
+let lastTouchFpsTs = -10000;
 
 const pieceRoots = new Map();
 const moveAnims = [];
@@ -163,6 +191,148 @@ function later(fn, ms) {
   return window.setTimeout(() => {
     if (g === generation) fn();
   }, ms);
+}
+
+function sideTitle(color) {
+  return color === 'w' ? 'Ivory' : 'Crimson';
+}
+
+// ---------------------------------------------------------------------------
+// Saved settings, saved battle and first-time briefing
+// ---------------------------------------------------------------------------
+function loadSettings() {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(STORE_SETTINGS) || 'null');
+    if (raw && typeof raw === 'object') {
+      if (raw.side === 'w' || raw.side === 'b') settings.side = raw.side;
+      if (DIFFICULTIES.includes(raw.difficulty)) settings.difficulty = raw.difficulty;
+      if (THEMES[raw.theme]) settings.theme = raw.theme;
+    }
+  } catch {
+    // Storage can be blocked. Defaults stay.
+  }
+}
+
+function saveSettings() {
+  try {
+    window.localStorage.setItem(STORE_SETTINGS, JSON.stringify(settings));
+  } catch {
+    // Ignore blocked storage.
+  }
+}
+
+function briefingSeen() {
+  try {
+    return window.localStorage.getItem(STORE_BRIEFING) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markBriefingSeen() {
+  try {
+    window.localStorage.setItem(STORE_BRIEFING, '1');
+  } catch {
+    // Ignore blocked storage.
+  }
+}
+
+function saveGame() {
+  try {
+    if (gameOver || !chess.history().length) {
+      window.localStorage.removeItem(STORE_SAVE);
+      return;
+    }
+    window.localStorage.setItem(
+      STORE_SAVE,
+      JSON.stringify({ pgn: chess.pgn(), stats: { ...stats }, side: playerColor }),
+    );
+  } catch {
+    // Ignore blocked storage.
+  }
+}
+
+function loadSavedGame() {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(STORE_SAVE) || 'null');
+    if (raw && typeof raw.pgn === 'string' && raw.pgn.trim()) return raw;
+  } catch {
+    // Ignore bad data.
+  }
+  return null;
+}
+
+function clearSavedGame() {
+  try {
+    window.localStorage.removeItem(STORE_SAVE);
+  } catch {
+    // Ignore blocked storage.
+  }
+}
+
+function syncSettingsUI() {
+  const mark = (group, attr, value) => {
+    if (!group) return;
+    for (const btn of group.querySelectorAll('button')) {
+      const on = btn.dataset[attr] === value;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }
+  };
+  mark(ui.optSide, 'side', settings.side);
+  mark(ui.optDifficulty, 'difficulty', settings.difficulty);
+  mark(ui.optTheme, 'theme', settings.theme);
+}
+
+function syncSoundButton() {
+  const muted = sound.muted;
+  ui.soundBtn.classList.toggle('muted', muted);
+  ui.soundBtn.setAttribute('aria-pressed', String(!muted));
+  ui.soundLabel.textContent = muted ? 'SOUND OFF' : 'SOUND ON';
+}
+
+function syncSidePanels() {
+  const isW = playerColor === 'w';
+  ui.ivoryYouTag.textContent = isW ? 'YOU' : 'CPU';
+  ui.ivoryYouTag.classList.toggle('cpu-tag', !isW);
+  ui.crimsonYouTag.textContent = isW ? 'CPU' : 'YOU';
+  ui.crimsonYouTag.classList.toggle('cpu-tag', isW);
+  ui.ivoryRole.textContent = isW ? 'White · Human commander' : 'White · Machine commander';
+  ui.crimsonRole.textContent = isW ? 'Black · Machine commander' : 'Black · Human commander';
+  ui.ivoryLossLabel.textContent = isW ? 'ENEMY LOSSES' : 'YOUR LOSSES';
+  ui.crimsonLossLabel.textContent = isW ? 'YOUR LOSSES' : 'ENEMY LOSSES';
+  ui.panelIvory.setAttribute('aria-label', isW ? 'Your Ivory forces' : 'Ivory CPU forces');
+  ui.panelCrimson.setAttribute('aria-label', isW ? 'Crimson CPU forces' : 'Your Crimson forces');
+}
+
+function openBriefing({ firstTime = false, canResume = false } = {}) {
+  briefingOpen = true;
+  syncSettingsUI();
+  ui.briefingKicker.textContent = firstTime ? 'FIRST BATTLE BRIEFING' : 'FIELD BRIEFING';
+  ui.briefingStart.textContent = firstTime ? 'START BATTLE' : 'START NEW BATTLE';
+  ui.briefingClose.classList.toggle('hidden', !canResume);
+  ui.briefing.classList.remove('hidden');
+  updateUndoButton();
+}
+
+function closeBriefing() {
+  briefingOpen = false;
+  ui.briefing.classList.add('hidden');
+  updateUndoButton();
+}
+
+function requestBriefing() {
+  if (state !== 'overview' || busy || aimWindup || fps || cameraAnim) {
+    showToast('Finish the current turn first.');
+    return;
+  }
+  if (briefingOpen) return;
+  openBriefing({ firstTime: false, canResume: chess.history().length > 0 && !gameOver });
+}
+
+function applyPlayerSide() {
+  playerColor = settings.side === 'b' ? 'b' : 'w';
+  aiColor = playerColor === 'w' ? 'b' : 'w';
 }
 
 function wrapAngle(a) {
@@ -311,6 +481,8 @@ function updateAfterPositionChange() {
   gameOver = chess.isGameOver();
   updateCaptured();
   updateMoveLog();
+  updateUndoButton();
+  saveGame();
 
   if (gameOver) {
     setTurnUI('BATTLE OVER', 'RESULT');
@@ -318,21 +490,38 @@ function updateAfterPositionChange() {
     return;
   }
 
-  if (chess.turn() === 'w') {
+  const aiName = SIDE_NAMES[aiColor];
+  if (chess.turn() === playerColor) {
     if (chess.inCheck()) {
       setTurnUI('IN CHECK', 'DEFEND', 'check');
       setHint('Your king is under attack. Move him, block the shot, or take the attacker.');
     } else {
-      setTurnUI('YOUR MOVE', 'IVORY');
+      setTurnUI('YOUR MOVE', SIDE_NAMES[playerColor]);
       setHint(DEFAULT_HINT);
     }
   } else if (chess.inCheck()) {
-    setTurnUI('CHECK!', 'CRIMSON HUNTS', 'enemy check');
-    setHint('Crimson is in check and looking for a way out…');
+    setTurnUI('CHECK!', `${aiName} HUNTS`, 'enemy check');
+    setHint(`${aiName === 'CRIMSON' ? 'Crimson' : 'Ivory'} is in check and looking for a way out…`);
   } else {
-    setTurnUI('CRIMSON IS PLANNING', 'CPU', 'enemy');
-    setHint('Crimson is taking its turn…');
+    setTurnUI(`${aiName} IS PLANNING`, 'CPU', 'enemy');
+    setHint(`${aiName === 'CRIMSON' ? 'Crimson' : 'Ivory'} is taking its turn…`);
   }
+}
+
+function canUndo() {
+  if (state !== 'overview' || aimWindup || fps || cameraAnim || briefingOpen) return false;
+  const history = chess.history({ verbose: true });
+  if (!history.length) return false;
+  if (!history.some((m) => m.color === playerColor)) return false;
+  if (!chess.isGameOver()) {
+    if (busy) return false;
+    if (chess.turn() !== playerColor) return false;
+  }
+  return true;
+}
+
+function updateUndoButton() {
+  if (ui.undoBtn) ui.undoBtn.disabled = !canUndo();
 }
 
 function updateHintForSelection() {
@@ -355,7 +544,7 @@ function updateHintForSelection() {
 // Game setup and pieces
 // ---------------------------------------------------------------------------
 function applyOverviewCamera() {
-  const pose = world.getOverviewPose(world.camera.aspect);
+  const pose = world.getOverviewPose(world.camera.aspect, playerColor === 'b');
   world.camera.position.copy(pose.pos);
   const m = new THREE.Matrix4().lookAt(pose.pos, pose.target, UP);
   world.camera.quaternion.setFromRotationMatrix(m);
@@ -394,7 +583,8 @@ function clearDynamics() {
   tracers.length = 0;
 }
 
-function newGame(fen = null) {
+// Puts the screen back to a clean overview state without touching the chess position or stats.
+function resetRoundState() {
   generation++;
   if (aimWindup) {
     setAim(aimWindup.shooterRoot, false);
@@ -402,6 +592,7 @@ function newGame(fen = null) {
     aimWindup = null;
   }
   fps = null;
+  touchDrag = null;
   exitFpsLock();
   cameraAnim = null;
   busy = false;
@@ -411,10 +602,6 @@ function newGame(fen = null) {
   selectedSquare = null;
   legalTargets = [];
   lastMove = null;
-  stats.shots = 0;
-  stats.hits = 0;
-  stats.kills = 0;
-  stats.losses = 0;
 
   window.clearTimeout(fallbackTimer);
   window.clearTimeout(showAnnounce.timer);
@@ -429,6 +616,7 @@ function newGame(fen = null) {
   ui.fpsHud.classList.add('hidden');
   ui.fpsHud.classList.remove('crimson-mode');
   ui.fpsHud.classList.remove('scoped');
+  ui.fpsHud.classList.remove('touch-mode');
   ui.damageVignette.classList.remove('show');
   ui.screenFlash.className = 'screen-flash';
   ui.fpsToast.className = 'fps-toast';
@@ -437,8 +625,30 @@ function newGame(fen = null) {
   ui.reticle.style.top = '50%';
   ui.fpsTimerFill.style.transform = 'scaleX(1)';
   hideAllViewmodels();
+}
 
+// Rebuilds all board meshes and the HUD from the current chess.js position.
+function buildBoardFromChess() {
   clearDynamics();
+  spawnPieces();
+  applyOverviewCamera();
+  world.setHighlights({});
+  canvas.style.cursor = 'default';
+  const history = chess.history({ verbose: true });
+  lastMove = history.length ? { from: history[history.length - 1].from, to: history[history.length - 1].to } : null;
+  syncSidePanels();
+  updateAfterPositionChange();
+  refreshHighlights();
+  updateUndoButton();
+}
+
+function newGame(fen = null) {
+  resetRoundState();
+  applyPlayerSide();
+  stats.shots = 0;
+  stats.hits = 0;
+  stats.kills = 0;
+  stats.losses = 0;
   if (fen) {
     try {
       chess.load(fen);
@@ -449,15 +659,55 @@ function newGame(fen = null) {
   } else {
     chess.reset();
   }
-  spawnPieces();
-  applyOverviewCamera();
-  world.setHighlights({});
-  canvas.style.cursor = 'default';
+  buildBoardFromChess();
+  finishTurnFlow();
+}
 
-  setTurnUI('YOUR MOVE', 'IVORY');
-  setHint(DEFAULT_HINT);
-  updateCaptured();
-  updateMoveLog();
+// Checks if a saved battle exists and rebuilds it. Returns true on success.
+function restoreSavedGame(saved) {
+  let ok = false;
+  try {
+    chess.loadPgn(saved.pgn);
+    ok = chess.history().length > 0;
+  } catch (err) {
+    console.warn('Could not restore saved battle.', err);
+    ok = false;
+  }
+  if (!ok) {
+    clearSavedGame();
+    return false;
+  }
+  resetRoundState();
+  if (saved.side === 'w' || saved.side === 'b') {
+    settings.side = saved.side;
+    saveSettings();
+  }
+  applyPlayerSide();
+  const s = saved.stats || {};
+  stats.shots = Number(s.shots) || 0;
+  stats.hits = Number(s.hits) || 0;
+  stats.kills = Number(s.kills) || 0;
+  stats.losses = Number(s.losses) || 0;
+  buildBoardFromChess();
+  showToast('BATTLE RESTORED');
+  finishTurnFlow();
+  return true;
+}
+
+function undoMove() {
+  if (!canUndo()) return;
+  hideTip();
+  resetRoundState();
+  // Take back moves until it is the player's turn again.
+  let guard = 0;
+  while (chess.history().length > 0 && guard++ < 8) {
+    chess.undo();
+    if (chess.turn() === playerColor) break;
+  }
+  sound.play('deselect');
+  buildBoardFromChess();
+  showToast('MOVE TAKEN BACK');
+  finishTurnFlow();
 }
 
 // ---------------------------------------------------------------------------
@@ -516,7 +766,7 @@ function updateHover(clientX, clientY) {
     canvas.style.cursor = 'default';
     return;
   }
-  const playerTurn = chess.turn() === 'w' && !busy;
+  const playerTurn = chess.turn() === playerColor && !busy;
   const target = legalTargets.find((t) => t.square === pick.square);
   const pieceHere = pieceRoots.get(pick.square);
   let pointer = false;
@@ -539,7 +789,7 @@ function updateHover(clientX, clientY) {
   } else if (pieceHere) {
     const gun = WEAPON_DEFS[pieceHere.userData.pieceType].name;
     title = pieceHere.userData.name.toUpperCase();
-    if (pieceHere.userData.pieceColor === 'w') {
+    if (pieceHere.userData.pieceColor === playerColor) {
       if (playerTurn) {
         pointer = true;
         sub = selectedSquare === pick.square ? `${gun} · click again to cancel` : `${gun} · click to select`;
@@ -547,7 +797,7 @@ function updateHover(clientX, clientY) {
         sub = `${gun} · waiting for orders`;
       }
     } else {
-      sub = `Crimson ${gun}`;
+      sub = `${sideTitle(pieceHere.userData.pieceColor)} ${gun}`;
     }
   }
 
@@ -580,7 +830,7 @@ function deselect() {
   selectedSquare = null;
   legalTargets = [];
   refreshHighlights();
-  if (!gameOver && chess.turn() === 'w' && !busy) setHint(DEFAULT_HINT);
+  if (!gameOver && chess.turn() === playerColor && !busy) setHint(DEFAULT_HINT);
 }
 
 function handleSquareClick(square) {
@@ -589,7 +839,7 @@ function handleSquareClick(square) {
     deselect();
     return;
   }
-  if (root && root.userData.pieceColor === 'w' && !gameOver) {
+  if (root && root.userData.pieceColor === playerColor && !gameOver) {
     selectSquare(square);
     return;
   }
@@ -857,6 +1107,7 @@ function setupFpsHud(mode, victimRoot) {
   const def = fps.weapon;
   ui.fpsHud.classList.remove('hidden');
   ui.fpsHud.classList.toggle('crimson-mode', mode === 'ai');
+  ui.fpsHud.classList.toggle('touch-mode', IS_TOUCH && mode === 'player');
   ui.fpsHud.classList.remove('scoped');
   ui.fpsKicker.textContent = mode === 'ai' ? `INCOMING FIRE · ${def.name.toUpperCase()}` : `CAPTURE IN PROGRESS · ${def.name.toUpperCase()}`;
   ui.fpsTitle.textContent =
@@ -914,6 +1165,7 @@ function beginCapture(move, mode) {
   }
 
   busy = true;
+  updateUndoButton();
   selectedSquare = null;
   legalTargets = [];
   world.clearHighlights();
@@ -980,8 +1232,8 @@ function launchFpsCapture(move, mode, shooterRoot, victimRoot, capturedSquare) {
   const baseQuat = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(eyePos, aimPoint, UP));
   const def = WEAPON_DEFS[move.piece] || WEAPON_DEFS.p;
 
-  const startX = lastMouseX;
-  const startY = lastMouseY;
+  const startX = IS_TOUCH ? window.innerWidth / 2 : lastMouseX;
+  const startY = IS_TOUCH ? window.innerHeight / 2 : lastMouseY;
   fps = {
     mode,
     phase: 'intro',
@@ -1013,6 +1265,8 @@ function launchFpsCapture(move, mode, shooterRoot, victimRoot, capturedSquare) {
     autoFire: false,
     mouseX: startX,
     mouseY: startY,
+    touchX: startX,
+    touchY: startY,
     aimNdc: new THREE.Vector2(0, 0),
     weaponType: def.key,
     weapon: def,
@@ -1031,6 +1285,7 @@ function launchFpsCapture(move, mode, shooterRoot, victimRoot, capturedSquare) {
     finishAt: 0,
   };
   state = 'fps';
+  updateUndoButton();
   canvas.style.cursor = 'none';
   document.body.classList.add('fps-active');
   setupFpsHud(mode, victimRoot);
@@ -1078,8 +1333,17 @@ function onFpsIntroDone() {
   }
 
   if (fps.mode === 'player') {
-    if (fps.locked) centerReticle();
-    else setFreeAimFromPointer(lastMouseX, lastMouseY);
+    if (IS_TOUCH) {
+      fps.touchX = window.innerWidth / 2;
+      fps.touchY = window.innerHeight / 2;
+      lastMouseX = fps.touchX;
+      lastMouseY = fps.touchY;
+      setFreeAimFromPointer(fps.touchX, fps.touchY);
+    } else if (fps.locked) {
+      centerReticle();
+    } else {
+      setFreeAimFromPointer(lastMouseX, lastMouseY);
+    }
     updateFpsPromptLock();
   } else {
     fps.aiFireAt = now + AI_FIRE_DELAY_MS;
@@ -1209,7 +1473,7 @@ function firePlayerShot(clientX, clientY) {
   const sy = (-tmpVec.y * 0.5 + 0.5) * window.innerHeight;
   const aimX = fps.locked ? window.innerWidth / 2 : clientX;
   const aimY = fps.locked ? window.innerHeight / 2 : clientY;
-  const radius = def.hitRadius * Math.min(window.innerWidth, window.innerHeight) * 1.15;
+  const radius = def.hitRadius * Math.min(window.innerWidth, window.innerHeight) * 1.15 * (IS_TOUCH ? 1.3 : 1);
   if (tmpVec.z < 1 && Math.hypot(sx - aimX, sy - aimY) <= radius) assist = true;
 
   fps.shots--;
@@ -1305,7 +1569,7 @@ function onFpsMiss() {
     forceFinish('OUT OF AMMO — CAPTURE FORCED', 'gold');
     return;
   }
-  ui.fpsPrompt.textContent = 'MISS · CLICK TO FIRE AGAIN';
+  ui.fpsPrompt.textContent = IS_TOUCH ? 'MISS · TAP TO FIRE AGAIN' : 'MISS · CLICK TO FIRE AGAIN';
   window.clearTimeout(onFpsMiss.promptTimer);
   onFpsMiss.promptTimer = window.setTimeout(() => {
     if (fps && fps.phase === 'active' && !fps.hit) updateFpsPromptLock();
@@ -1708,7 +1972,7 @@ function finishCapture() {
   updateAfterPositionChange();
   refreshHighlights();
 
-  const pose = world.getOverviewPose(world.camera.aspect);
+  const pose = world.getOverviewPose(world.camera.aspect, playerColor === 'b');
   const toQuat = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pose.pos, pose.target, UP));
   cameraAnim = {
     mode: 'toOverview',
@@ -1746,6 +2010,7 @@ function finishTurnFlow() {
     busy = true;
     gameOver = true;
     updateAfterPositionChange();
+    updateUndoButton();
     if (!gameOverShown) {
       gameOverShown = true;
       later(showGameOver, 430);
@@ -1753,37 +2018,41 @@ function finishTurnFlow() {
     return;
   }
 
-  if (chess.turn() === 'b') {
+  if (chess.turn() === aiColor) {
     busy = true;
-    if (chess.inCheck()) showAnnounce('CHECK', 'THE CRIMSON KING IS HUNTED', '');
+    updateUndoButton();
+    if (chess.inCheck()) showAnnounce('CHECK', `THE ${SIDE_NAMES[aiColor]} KING IS HUNTED`, '');
     later(runAIMove, 560);
   } else {
     busy = false;
     updateAfterPositionChange();
     refreshHighlights();
+    updateUndoButton();
     if (chess.inCheck()) showAnnounce('CHECK', 'YOUR KING IS UNDER FIRE', 'crimson');
   }
 }
 
 function runAIMove() {
-  if (state !== 'overview' || chess.turn() !== 'b' || chess.isGameOver()) {
+  const aiName = SIDE_NAMES[aiColor];
+  const aiTitle = sideTitle(aiColor);
+  if (state !== 'overview' || chess.turn() !== aiColor || chess.isGameOver()) {
     finishTurnFlow();
     return;
   }
   busy = true;
   if (chess.inCheck()) {
-    setTurnUI('CHECK!', 'CRIMSON HUNTS', 'enemy check');
-    setHint('Crimson is in check and looking for a way out…');
+    setTurnUI('CHECK!', `${aiName} HUNTS`, 'enemy check');
+    setHint(`${aiTitle} is in check and looking for a way out…`);
   } else {
-    setTurnUI('CRIMSON IS PLANNING', 'CPU', 'enemy');
-    setHint('Crimson is calculating its next move…');
+    setTurnUI(`${aiName} IS PLANNING`, 'CPU', 'enemy');
+    setHint(`${aiTitle} is calculating its next move…`);
   }
 
   later(() => {
-    if (state !== 'overview' || chess.turn() !== 'b' || chess.isGameOver()) return;
+    if (state !== 'overview' || chess.turn() !== aiColor || chess.isGameOver()) return;
     let choice = null;
     try {
-      choice = chooseAIMove(chess, 3);
+      choice = chooseAIMove(chess, 3, settings.difficulty);
     } catch (err) {
       console.error('AI search failed', err);
     }
@@ -1809,14 +2078,14 @@ function runAIMove() {
       const capSquare = getCaptureSquare(v);
       const victim = pieceRoots.get(capSquare);
       const victimName = victim ? PIECE_NAMES[victim.userData.pieceType] : 'soldier';
-      setTurnUI('CRIMSON IS AIMING', 'DANGER', 'enemy');
-      setHint(`Crimson has its sights on your ${victimName.toLowerCase()}…`);
+      setTurnUI(`${SIDE_NAMES[aiColor]} IS AIMING`, 'DANGER', 'enemy');
+      setHint(`${aiTitle} has its sights on your ${victimName.toLowerCase()}…`);
       later(() => {
         if (state === 'overview' && !chess.isGameOver() && fps === null) beginCapture(v, 'ai');
       }, 680);
     } else {
-      setTurnUI('CRIMSON MOVES', 'CPU', 'enemy');
-      setHint('Crimson is on the move…');
+      setTurnUI(`${SIDE_NAMES[aiColor]} MOVES`, 'CPU', 'enemy');
+      setHint(`${aiTitle} is on the move…`);
       commitNonCaptureMove(v);
     }
   }, 60);
@@ -1834,18 +2103,18 @@ function showGameOver() {
   let musicSide = null;
 
   if (chess.isCheckmate()) {
-    if (chess.turn() === 'b') {
+    if (chess.turn() === aiColor) {
       kicker = 'VICTORY';
       title = 'CHECKMATE';
-      sub = 'The Crimson king has fallen. The board is yours.';
+      sub = `The ${sideTitle(aiColor)} king has fallen. The board is yours.`;
       kind = 'won';
-      musicSide = 'w';
+      musicSide = playerColor;
     } else {
       kicker = 'DEFEAT';
       title = 'CHECKMATE';
-      sub = 'Your Ivory king has fallen. Crimson holds the board.';
+      sub = `Your ${sideTitle(playerColor)} king has fallen. ${sideTitle(aiColor)} holds the board.`;
       kind = 'lost';
-      musicSide = 'b';
+      musicSide = aiColor;
     }
   } else if (chess.isStalemate()) {
     kicker = 'DRAW';
@@ -1897,7 +2166,7 @@ function updateFpsState(now, dt) {
     } else if (!fps.aiFired && now >= fps.aiFireAt) {
       fireAIShot();
     } else if (!fps.resolving && remain <= 0) {
-      forceFinish('HIT BY CRIMSON', 'crimson');
+      forceFinish(`HIT BY ${SIDE_NAMES[aiColor]}`, 'crimson');
     }
   }
   if (fps && fps.finishAt && now >= fps.finishAt) finishCapture();
@@ -1939,7 +2208,8 @@ function updateIdle(time, dt) {
 let lastFrame = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
+  const rawDt = Math.max(0, (now - lastFrame) / 1000);
+  const dt = Math.min(0.05, Math.max(0.001, rawDt));
   lastFrame = now;
   const time = now / 1000;
 
@@ -1953,6 +2223,7 @@ function frame(now) {
   updateTracers(now);
   updateIdle(time, dt);
   updateViewmodel(time);
+  world.autoTune(rawDt);
   world.update(time, dt);
   world.render();
 }
@@ -2001,6 +2272,8 @@ window.addEventListener('mousemove', (e) => {
 });
 
 window.addEventListener('pointermove', (e) => {
+  // Touch aiming is handled by the touch drag handlers on the canvas.
+  if (e.pointerType === 'touch') return;
   if (!(fps && fps.locked)) {
     lastMouseX = e.clientX;
     lastMouseY = e.clientY;
@@ -2008,10 +2281,99 @@ window.addEventListener('pointermove', (e) => {
   if (state === 'overview') updateHover(e.clientX, e.clientY);
 });
 
+// ---------------------------------------------------------------------------
+// Touch controls for the first-person capture
+// ---------------------------------------------------------------------------
+function endFpsTouch(e, cancelled) {
+  if (e.pointerType !== 'touch' || !touchDrag || e.pointerId !== touchDrag.id) return;
+  e.preventDefault();
+  const drag = touchDrag;
+  touchDrag = null;
+  if (cancelled) return;
+  if (!fps || fps.mode !== 'player' || state !== 'fps' || fps.phase !== 'active') return;
+  if (drag.moved) return;
+  // A quick tap fires at the tapped point.
+  const rect = canvas.getBoundingClientRect();
+  const x = clamp(e.clientX - rect.left, 8, window.innerWidth - 8);
+  const y = clamp(e.clientY - rect.top, 8, window.innerHeight - 8);
+  lastMouseX = x;
+  lastMouseY = y;
+  fps.touchX = x;
+  fps.touchY = y;
+  lastTouchFpsTs = performance.now();
+  firePlayerShot(x, y);
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch') return;
+  if (!fps || fps.mode !== 'player' || state !== 'fps') return;
+  if (fps.phase !== 'intro' && fps.phase !== 'active') return;
+  e.preventDefault();
+  lastTouchFpsTs = performance.now();
+  if (fps.phase !== 'active') return;
+  const rect = canvas.getBoundingClientRect();
+  const retX = clamp(Number.isFinite(fps.touchX) ? fps.touchX : window.innerWidth / 2, 18, window.innerWidth - 18);
+  const retY = clamp(Number.isFinite(fps.touchY) ? fps.touchY : window.innerHeight / 2, 18, window.innerHeight - 18);
+  touchDrag = {
+    id: e.pointerId,
+    startX: e.clientX - rect.left,
+    startY: e.clientY - rect.top,
+    retX,
+    retY,
+    moved: false,
+    time: performance.now(),
+  };
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch {
+    // Some browsers do not allow capture here.
+  }
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'touch' || !touchDrag || e.pointerId !== touchDrag.id) return;
+  if (!fps || fps.mode !== 'player' || state !== 'fps' || fps.phase !== 'active') return;
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const dx = e.clientX - rect.left - touchDrag.startX;
+  const dy = e.clientY - rect.top - touchDrag.startY;
+  if (!touchDrag.moved && Math.hypot(dx, dy) > 10) touchDrag.moved = true;
+  if (touchDrag.moved) {
+    // Drag moves the crosshair. The finger can be anywhere on the screen.
+    const x = clamp(touchDrag.retX + dx, 18, window.innerWidth - 18);
+    const y = clamp(touchDrag.retY + dy, 18, window.innerHeight - 18);
+    fps.touchX = x;
+    fps.touchY = y;
+    lastMouseX = x;
+    lastMouseY = y;
+    setFreeAimFromPointer(x, y);
+  }
+});
+
+canvas.addEventListener('pointerup', (e) => endFpsTouch(e, false));
+canvas.addEventListener('pointercancel', (e) => endFpsTouch(e, true));
+
+// Big FIRE button on phones. It shoots where the crosshair is.
+ui.touchFire.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  sound.unlock();
+  sound.startAmbient();
+  lastTouchFpsTs = performance.now();
+  if (!fps || fps.mode !== 'player' || fps.phase !== 'active' || fps.hit || fps.resolving) return;
+  firePlayerShot(lastMouseX, lastMouseY);
+  if (fps && fps.weapon && fps.weapon.auto) fps.autoFire = true;
+});
+window.addEventListener('pointerup', () => {
+  if (fps) fps.autoFire = false;
+});
+
 canvas.addEventListener('click', (e) => {
-  sound.ensure();
+  sound.unlock();
   sound.startAmbient();
   if (fps && fps.mode === 'player') {
+    // A tap on a phone is already handled by the touch handlers above.
+    if (performance.now() - lastTouchFpsTs < 900) return;
     if (!fps.locked) {
       lastMouseX = e.clientX;
       lastMouseY = e.clientY;
@@ -2020,7 +2382,7 @@ canvas.addEventListener('click', (e) => {
     return;
   }
   if (state !== 'overview' || busy || gameOver) return;
-  if (chess.turn() !== 'w') return;
+  if (chess.turn() !== playerColor) return;
   if (!fps?.locked) {
     lastMouseX = e.clientX;
     lastMouseY = e.clientY;
@@ -2045,30 +2407,83 @@ window.addEventListener('mouseup', () => {
 });
 
 window.addEventListener('pointerdown', () => {
-  sound.ensure();
+  sound.unlock();
   sound.startAmbient();
+});
+
+// Phones need a real user gesture to unlock audio. Listen for a few kinds.
+window.addEventListener('touchend', () => sound.unlock(), { passive: true });
+window.addEventListener('keydown', () => sound.unlock());
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) sound.unlock();
 });
 
 ui.soundBtn.addEventListener('click', () => {
-  sound.ensure();
+  sound.unlock();
   sound.startAmbient();
-  if (!sound.ctx) return;
   const next = !sound.muted;
   sound.setMuted(next);
-  ui.soundBtn.classList.toggle('muted', next);
-  ui.soundBtn.setAttribute('aria-pressed', String(!next));
-  ui.soundLabel.textContent = next ? 'SOUND OFF' : 'SOUND ON';
+  syncSoundButton();
   if (!next) sound.play('select');
 });
 
+ui.helpBtn.addEventListener('click', () => {
+  sound.unlock();
+  requestBriefing();
+});
+
+ui.undoBtn.addEventListener('click', () => {
+  sound.unlock();
+  undoMove();
+});
+
 ui.newGameBtn.addEventListener('click', () => {
-  sound.ensure();
-  newGame();
+  sound.unlock();
+  requestBriefing();
 });
 
 ui.playAgainBtn.addEventListener('click', () => {
-  sound.ensure();
+  sound.unlock();
   newGame();
+});
+
+// Briefing options: side, difficulty and battlefield.
+ui.optSide.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-side]');
+  if (!btn) return;
+  settings.side = btn.dataset.side;
+  saveSettings();
+  syncSettingsUI();
+});
+
+ui.optDifficulty.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-difficulty]');
+  if (!btn) return;
+  settings.difficulty = btn.dataset.difficulty;
+  saveSettings();
+  syncSettingsUI();
+});
+
+ui.optTheme.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-theme]');
+  if (!btn || !THEMES[btn.dataset.theme]) return;
+  settings.theme = btn.dataset.theme;
+  saveSettings();
+  world.setTheme(settings.theme);
+  syncSettingsUI();
+});
+
+ui.briefingStart.addEventListener('click', () => {
+  sound.unlock();
+  sound.startAmbient();
+  saveSettings();
+  markBriefingSeen();
+  closeBriefing();
+  newGame();
+});
+
+ui.briefingClose.addEventListener('click', () => {
+  closeBriefing();
 });
 
 window.addEventListener('resize', () => {
@@ -2098,6 +2513,28 @@ window.__dg = {
   },
   get selected() {
     return selectedSquare;
+  },
+  get playerColor() {
+    return playerColor;
+  },
+  get aiColor() {
+    return aiColor;
+  },
+  get settings() {
+    return { ...settings };
+  },
+  get canUndo() {
+    return canUndo();
+  },
+  get briefingOpen() {
+    return briefingOpen;
+  },
+  get theme() {
+    return world.themeName;
+  },
+  undo() {
+    undoMove();
+    return true;
   },
   get stats() {
     return stats;
@@ -2148,7 +2585,7 @@ window.__dg = {
     legalTargets = [];
     world.clearHighlights();
     if (isCaptureMove(v)) {
-      beginCapture(v, chess.turn() === 'w' ? 'player' : 'ai');
+      beginCapture(v, chess.turn() === playerColor ? 'player' : 'ai');
     } else {
       commitNonCaptureMove(v);
     }
@@ -2159,6 +2596,32 @@ window.__dg = {
 // ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
-newGame();
-requestAnimationFrame(frame);
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  if (!import.meta.env.PROD) return; // The dev server needs live files, so offline mode is only for the built site.
+  if (!/^https?:$/.test(window.location.protocol)) return;
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('Offline support did not start.', err);
+    });
+  });
+}
+
+function boot() {
+  loadSettings();
+  if (world.themeName !== settings.theme) world.setTheme(settings.theme);
+  syncSettingsUI();
+  syncSoundButton();
+  registerServiceWorker();
+  const saved = loadSavedGame();
+  if (saved && restoreSavedGame(saved)) {
+    // The saved battle is back on the board.
+  } else {
+    newGame();
+    if (!briefingSeen()) openBriefing({ firstTime: true });
+  }
+  requestAnimationFrame(frame);
+}
+
+boot();
 

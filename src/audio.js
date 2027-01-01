@@ -1,14 +1,35 @@
 // Small procedural sound engine. No audio files needed.
+const MASTER_GAIN = 0.48;
+const MUTE_KEY = 'dg-muted';
+
+function readMuteSetting() {
+  try {
+    return window.localStorage.getItem(MUTE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeMuteSetting(muted) {
+  try {
+    window.localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
+  } catch {
+    // Storage can be blocked in private windows. Sound still works.
+  }
+}
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
     this.master = null;
-    this.muted = false;
+    this.muted = readMuteSetting();
     this.ambientStarted = false;
   }
 
   ensure() {
     if (this.ctx) {
+      // Mobile browsers suspend audio when the tab loses focus or after a call.
+      // Resume it on the next user gesture.
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
       return true;
     }
@@ -17,7 +38,7 @@ class SoundEngine {
     try {
       this.ctx = new AC();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.55;
+      this.master.gain.value = this.muted ? 0 : MASTER_GAIN;
       this.master.connect(this.ctx.destination);
       return true;
     } catch {
@@ -26,10 +47,17 @@ class SoundEngine {
     }
   }
 
-  setMuted(muted) {
-    this.muted = muted;
+  // Call from a user gesture (tap, click, key press) so phones unlock sound.
+  unlock() {
+    if (!this.ensure()) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+  }
+
+  setMuted(muted, persist = true) {
+    this.muted = Boolean(muted);
+    if (persist) writeMuteSetting(this.muted);
     if (this.master) {
-      this.master.gain.setTargetAtTime(muted ? 0 : 0.55, this.ctx.currentTime, 0.03);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : MASTER_GAIN, this.ctx.currentTime, 0.03);
     }
   }
 
@@ -95,59 +123,59 @@ class SoundEngine {
         this.tone({ freq: 420, endFreq: 300, duration: 0.07, type: 'triangle', gain: 0.08 });
         break;
       case 'move':
-        this.tone({ freq: 150, endFreq: 70, duration: 0.16, type: 'sine', gain: 0.3 });
-        this.noise(0.09, 0.16, 'lowpass', 700);
+        this.tone({ freq: 150, endFreq: 70, duration: 0.16, type: 'sine', gain: 0.22 });
+        this.noise(0.09, 0.12, 'lowpass', 700);
         break;
       case 'hit':
-        this.tone({ freq: 95, endFreq: 40, duration: 0.28, type: 'sine', gain: 0.55 });
-        this.noise(0.22, 0.4, 'lowpass', 600);
-        this.tone({ freq: 1650, endFreq: 900, duration: 0.1, type: 'square', gain: 0.045 });
+        this.tone({ freq: 95, endFreq: 40, duration: 0.28, type: 'sine', gain: 0.4 });
+        this.noise(0.22, 0.28, 'lowpass', 600);
+        this.tone({ freq: 1650, endFreq: 900, duration: 0.1, type: 'square', gain: 0.04 });
         break;
       case 'shot':
-        this.noise(0.34, 0.95, 'lowpass', 2800);
-        this.noise(0.1, 0.55, 'highpass', 1800);
-        this.tone({ freq: 135, endFreq: 36, duration: 0.32, type: 'sine', gain: 0.85 });
-        this.tone({ freq: 240, endFreq: 60, duration: 0.16, type: 'sawtooth', gain: 0.22 });
+        this.noise(0.34, 0.74, 'lowpass', 2800);
+        this.noise(0.1, 0.42, 'highpass', 1800);
+        this.tone({ freq: 135, endFreq: 36, duration: 0.32, type: 'sine', gain: 0.66 });
+        this.tone({ freq: 240, endFreq: 60, duration: 0.16, type: 'sawtooth', gain: 0.17 });
         break;
       case 'shot_pistol':
-        this.noise(0.16, 0.8, 'lowpass', 3200);
-        this.noise(0.06, 0.45, 'highpass', 2200);
-        this.tone({ freq: 190, endFreq: 55, duration: 0.14, type: 'sine', gain: 0.6 });
-        this.tone({ freq: 320, endFreq: 90, duration: 0.07, type: 'square', gain: 0.12 });
+        this.noise(0.16, 0.66, 'lowpass', 3200);
+        this.noise(0.06, 0.36, 'highpass', 2200);
+        this.tone({ freq: 190, endFreq: 55, duration: 0.14, type: 'sine', gain: 0.48 });
+        this.tone({ freq: 320, endFreq: 90, duration: 0.07, type: 'square', gain: 0.1 });
         break;
       case 'shot_bazooka':
-        this.noise(0.55, 0.85, 'lowpass', 1200);
-        this.noise(0.22, 0.5, 'bandpass', 520, 1.1);
-        this.tone({ freq: 95, endFreq: 30, duration: 0.5, type: 'sawtooth', gain: 0.5 });
-        this.tone({ freq: 60, endFreq: 24, duration: 0.6, type: 'sine', gain: 0.7, delay: 0.04 });
+        this.noise(0.55, 0.78, 'lowpass', 1200);
+        this.noise(0.22, 0.44, 'bandpass', 520, 1.1);
+        this.tone({ freq: 95, endFreq: 30, duration: 0.5, type: 'sawtooth', gain: 0.42 });
+        this.tone({ freq: 60, endFreq: 24, duration: 0.6, type: 'sine', gain: 0.56, delay: 0.04 });
         break;
       case 'shot_rifle':
-        this.noise(0.22, 0.9, 'lowpass', 2900);
-        this.noise(0.07, 0.55, 'highpass', 1900);
-        this.tone({ freq: 150, endFreq: 42, duration: 0.2, type: 'sine', gain: 0.65 });
-        this.tone({ freq: 260, endFreq: 70, duration: 0.1, type: 'sawtooth', gain: 0.16 });
+        this.noise(0.22, 0.74, 'lowpass', 2900);
+        this.noise(0.07, 0.44, 'highpass', 1900);
+        this.tone({ freq: 150, endFreq: 42, duration: 0.2, type: 'sine', gain: 0.5 });
+        this.tone({ freq: 260, endFreq: 70, duration: 0.1, type: 'sawtooth', gain: 0.13 });
         break;
       case 'shot_smg':
-        this.noise(0.09, 0.65, 'lowpass', 2500);
-        this.noise(0.04, 0.35, 'highpass', 2100);
-        this.tone({ freq: 210, endFreq: 80, duration: 0.07, type: 'square', gain: 0.2 });
+        this.noise(0.09, 0.56, 'lowpass', 2500);
+        this.noise(0.04, 0.28, 'highpass', 2100);
+        this.tone({ freq: 210, endFreq: 80, duration: 0.07, type: 'square', gain: 0.16 });
         break;
       case 'shot_sniper':
-        this.noise(0.42, 0.95, 'lowpass', 4200);
-        this.noise(0.14, 0.6, 'highpass', 2400);
-        this.tone({ freq: 120, endFreq: 28, duration: 0.45, type: 'sine', gain: 0.9 });
-        this.noise(0.3, 0.22, 'lowpass', 900, 0.7);
+        this.noise(0.42, 0.8, 'lowpass', 4200);
+        this.noise(0.14, 0.48, 'highpass', 2400);
+        this.tone({ freq: 120, endFreq: 28, duration: 0.45, type: 'sine', gain: 0.7 });
+        this.noise(0.3, 0.18, 'lowpass', 900, 0.7);
         break;
       case 'shot_shotgun':
-        this.noise(0.44, 0.95, 'lowpass', 1700);
-        this.noise(0.13, 0.55, 'highpass', 1100);
-        this.tone({ freq: 100, endFreq: 28, duration: 0.42, type: 'sine', gain: 0.85 });
-        this.tone({ freq: 170, endFreq: 48, duration: 0.2, type: 'sawtooth', gain: 0.2 });
+        this.noise(0.44, 0.8, 'lowpass', 1700);
+        this.noise(0.13, 0.44, 'highpass', 1100);
+        this.tone({ freq: 100, endFreq: 28, duration: 0.42, type: 'sine', gain: 0.66 });
+        this.tone({ freq: 170, endFreq: 48, duration: 0.2, type: 'sawtooth', gain: 0.16 });
         break;
       case 'explosion':
-        this.noise(0.85, 0.95, 'lowpass', 480);
-        this.noise(0.3, 0.5, 'bandpass', 900, 0.8);
-        this.tone({ freq: 62, endFreq: 20, duration: 0.75, type: 'sine', gain: 0.9 });
+        this.noise(0.85, 0.82, 'lowpass', 480);
+        this.noise(0.3, 0.4, 'bandpass', 900, 0.8);
+        this.tone({ freq: 62, endFreq: 20, duration: 0.75, type: 'sine', gain: 0.7 });
         break;
       case 'dry':
         this.noise(0.06, 0.2, 'highpass', 2600);

@@ -1747,3 +1747,278 @@ body.fps-active.aim-free #scene {
     scroll-behavior: auto !important;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Undo, help, touch controls, briefing                                */
+/* ------------------------------------------------------------------ */
+
+.help-glyph {
+  width: 19px;
+  height: 19px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 50%;
+  border: 1.8px solid currentColor;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 14px;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.icon-btn:disabled {
+  opacity: 0.32;
+  pointer-events: none;
+  cursor: default;
+}
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 190px;
+  height: 50px;
+  padding: 0 22px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.04);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.16em;
+  color: #eadcc0;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: var(--gold);
+}
+
+.btn-ghost.hidden {
+  display: none;
+}
+
+/* Briefing modal */
+.modal-card.briefing-card {
+  width: min(640px, 100%);
+  max-height: calc(100vh - 44px);
+  overflow-y: auto;
+  text-align: left;
+  padding: 30px 34px 24px;
+}
+
+.briefing-title {
+  font-size: clamp(36px, 6vw, 54px);
+}
+
+.briefing-steps {
+  margin-top: 18px;
+  display: grid;
+  gap: 10px;
+}
+
+.bstep {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #cdbfa2;
+}
+
+.bstep strong {
+  color: #f7ecd6;
+  font-weight: 600;
+}
+
+.bnum {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(226, 180, 99, 0.08);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--gold-bright);
+}
+
+.briefing-options {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+}
+
+.opt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.opt-label {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 11.5px;
+  letter-spacing: 0.22em;
+  color: #a99a7f;
+}
+
+.seg {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(6, 8, 12, 0.6);
+}
+
+.seg-btn {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: #b9a986;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.seg-btn:hover {
+  color: #fff3dd;
+}
+
+.seg-btn.active {
+  color: #221707;
+  background: linear-gradient(160deg, #ffe0a3, #d5a24c 55%, #b58134);
+  box-shadow: 0 4px 12px rgba(207, 158, 76, 0.25);
+}
+
+.briefing-actions {
+  margin-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.briefing-actions .btn-primary,
+.briefing-actions .btn-ghost {
+  min-width: 170px;
+  height: 46px;
+  font-size: 15px;
+}
+
+.briefing-card .modal-foot {
+  margin-top: 12px;
+}
+
+/* Touch controls in the first-person capture */
+.touch-fire {
+  position: absolute;
+  right: max(22px, env(safe-area-inset-right, 22px));
+  bottom: max(118px, calc(env(safe-area-inset-bottom, 0px) + 104px));
+  width: 92px;
+  height: 92px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 220, 160, 0.75);
+  background: radial-gradient(circle at 35% 30%, rgba(255, 224, 163, 0.95), rgba(181, 129, 52, 0.92) 70%);
+  color: #221707;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 19px;
+  letter-spacing: 0.12em;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 0 7px rgba(255, 210, 130, 0.14);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-fire:active {
+  transform: scale(0.94);
+  filter: brightness(1.12);
+}
+
+.fps-hud.touch-mode .touch-fire {
+  display: flex;
+}
+
+.fps-hud.touch-mode:not(.crimson-mode) .fps-bottom {
+  padding-right: 132px;
+}
+
+.fps-hud.touch-mode .reticle {
+  transform: translate(-50%, -50%) scale(1.22);
+}
+
+.fps-hud.touch-mode .fps-prompt {
+  white-space: normal;
+}
+
+@media (max-width: 760px) {
+  .icon-btn {
+    padding: 0 9px;
+    min-width: 36px;
+  }
+
+  .top-actions {
+    gap: 5px;
+  }
+
+  .btn-outline {
+    padding: 0 9px;
+    letter-spacing: 0.1em;
+    font-size: 11px;
+  }
+
+  .modal-card.briefing-card {
+    padding: 22px 16px 18px;
+  }
+
+  .bstep {
+    font-size: 12.5px;
+  }
+
+  .seg-btn {
+    min-height: 38px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  .briefing-actions .btn-primary,
+  .briefing-actions .btn-ghost {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+
+  .touch-fire {
+    width: 80px;
+    height: 80px;
+    font-size: 17px;
+    right: max(16px, env(safe-area-inset-right, 16px));
+    bottom: max(104px, calc(env(safe-area-inset-bottom, 0px) + 92px));
+  }
+
+  .fps-hud.touch-mode:not(.crimson-mode) .fps-bottom {
+    padding-right: 104px;
+  }
+}

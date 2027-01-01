@@ -8,8 +8,32 @@
     <title>Deadly Gambit — First-Person Chess</title>
     <meta
       name="description"
-      content="Chess with a first-person twist. Every capture turns into a firefight. 1v1 against the Crimson CPU."
+      content="Chess with a first-person twist. Every capture turns into a firefight. Play Ivory or Crimson, pick a difficulty, and undo bad moves. Works on phones and offline."
     />
+    <link rel="canonical" href="https://itskidd03-byte.github.io/deadly-gambit/" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Deadly Gambit" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://itskidd03-byte.github.io/deadly-gambit/" />
+    <meta property="og:title" content="Deadly Gambit — First-Person Chess" />
+    <meta
+      property="og:description"
+      content="Chess with a first-person twist. Every capture turns into a firefight. Pick your side, pick a difficulty, and win the board."
+    />
+    <meta property="og:site_name" content="Deadly Gambit" />
+    <meta property="og:image" content="https://itskidd03-byte.github.io/deadly-gambit/social-preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Deadly Gambit — First-Person Chess" />
+    <meta
+      name="twitter:description"
+      content="Chess with a first-person twist. Every capture turns into a firefight."
+    />
+    <meta name="twitter:image" content="https://itskidd03-byte.github.io/deadly-gambit/social-preview.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -45,6 +69,17 @@
       </div>
 
       <div class="top-actions">
+        <button id="help-btn" class="icon-btn" type="button" aria-label="How to play and battle setup" title="How to play and battle setup">
+          <span class="help-glyph" aria-hidden="true">?</span>
+          <span class="btn-label">HELP</span>
+        </button>
+        <button id="undo-btn" class="icon-btn" type="button" aria-label="Undo last move" title="Undo last move" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 7 4 12l5 5" />
+            <path d="M4.5 12H14a5.5 5.5 0 0 1 0 11h-2" transform="translate(0 -6)" />
+          </svg>
+          <span class="btn-label">UNDO</span>
+        </button>
         <button id="sound-btn" class="icon-btn" type="button" aria-label="Toggle sound" title="Toggle sound">
           <svg class="icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 9.5v5h3.4L12 18.5v-13L7.4 9.5H4Z" />
@@ -70,11 +105,11 @@
     <aside id="panel-ivory" class="side-panel ivory" aria-label="Your forces">
       <div class="panel-head">
         <span class="side-tag">IVORY</span>
-        <span class="you-tag">YOU</span>
+        <span id="ivory-you-tag" class="you-tag">YOU</span>
       </div>
-      <div class="panel-role">White · Human commander</div>
+      <div id="ivory-role" class="panel-role">White · Human commander</div>
       <div class="captured-head">
-        <span>ENEMY LOSSES</span>
+        <span id="ivory-loss-label">ENEMY LOSSES</span>
         <span id="ivory-score" class="score-pill">+0</span>
       </div>
       <div id="ivory-captured" class="captured-tray">
@@ -90,11 +125,11 @@
     <aside id="panel-crimson" class="side-panel crimson" aria-label="Crimson CPU forces">
       <div class="panel-head">
         <span class="side-tag">CRIMSON</span>
-        <span class="you-tag cpu-tag">CPU</span>
+        <span id="crimson-you-tag" class="you-tag cpu-tag">CPU</span>
       </div>
-      <div class="panel-role">Black · Machine commander</div>
+      <div id="crimson-role" class="panel-role">Black · Machine commander</div>
       <div class="captured-head">
-        <span>YOUR LOSSES</span>
+        <span id="crimson-loss-label">YOUR LOSSES</span>
         <span id="crimson-score" class="score-pill">+0</span>
       </div>
       <div id="crimson-captured" class="captured-tray">
@@ -106,7 +141,8 @@
         <li><span class="manual-num">01</span> Select a soldier, then a green dot to move.</li>
         <li><span class="manual-num">02</span> A red ring is a capture: aim with your gun and shoot.</li>
         <li><span class="manual-num">03</span> Each rank has its own gun: pawn pistol, rook bazooka, bishop rifle, knight SMG, queen sniper, king shotgun.</li>
-        <li><span class="manual-num">04</span> When Crimson attacks, you watch your soldier fall.</li>
+        <li><span class="manual-num">04</span> When the enemy attacks, you watch your soldier fall.</li>
+        <li><span class="manual-num">05</span> On a phone: drag to aim, then tap FIRE. Bad move? Use UNDO.</li>
       </ul>
     </aside>
 
@@ -161,6 +197,8 @@
 
       <div id="fps-toast" class="fps-toast"></div>
 
+      <button id="touch-fire" class="touch-fire" type="button" aria-label="Fire">FIRE</button>
+
       <div class="fps-bottom">
         <div class="ammo-wrap">
           <div class="ammo-label" id="ammo-label">AMMO</div>
@@ -194,6 +232,63 @@
         </div>
         <button id="play-again-btn" class="btn-primary" type="button">PLAY AGAIN</button>
         <div class="modal-foot">Every capture is a firefight.</div>
+      </div>
+    </div>
+
+    <div id="briefing" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
+      <div class="modal-card briefing-card">
+        <div class="modal-kicker" id="briefing-kicker">FIELD BRIEFING</div>
+        <div class="modal-title briefing-title" id="briefing-title">HOW TO PLAY</div>
+        <div class="briefing-steps">
+          <div class="bstep">
+            <span class="bnum">01</span>
+            <div><strong>Pick a soldier.</strong> Tap or click one of your pieces, then tap a green dot to move.</div>
+          </div>
+          <div class="bstep">
+            <span class="bnum">02</span>
+            <div><strong>A red ring is a capture.</strong> The view jumps to first person. Aim at the target and shoot.</div>
+          </div>
+          <div class="bstep">
+            <span class="bnum">03</span>
+            <div><strong>After the kill, your soldier runs onto the captured square.</strong> Each rank has its own gun.</div>
+          </div>
+          <div class="bstep">
+            <span class="bnum">04</span>
+            <div><strong>On a phone:</strong> drag to aim, tap the target or the FIRE button to shoot. Use UNDO to take back a move.</div>
+          </div>
+        </div>
+
+        <div class="briefing-options">
+          <div class="opt-row">
+            <span class="opt-label">YOUR SIDE</span>
+            <div class="seg" id="opt-side" role="group" aria-label="Your side">
+              <button type="button" class="seg-btn active" data-side="w">IVORY</button>
+              <button type="button" class="seg-btn" data-side="b">CRIMSON</button>
+            </div>
+          </div>
+          <div class="opt-row">
+            <span class="opt-label">DIFFICULTY</span>
+            <div class="seg" id="opt-difficulty" role="group" aria-label="Difficulty">
+              <button type="button" class="seg-btn" data-difficulty="easy">EASY</button>
+              <button type="button" class="seg-btn active" data-difficulty="normal">NORMAL</button>
+              <button type="button" class="seg-btn" data-difficulty="hard">HARD</button>
+            </div>
+          </div>
+          <div class="opt-row">
+            <span class="opt-label">BATTLEFIELD</span>
+            <div class="seg" id="opt-theme" role="group" aria-label="Battlefield">
+              <button type="button" class="seg-btn active" data-theme="warroom">WAR ROOM</button>
+              <button type="button" class="seg-btn" data-theme="night">NIGHT OPS</button>
+              <button type="button" class="seg-btn" data-theme="desert">DESERT</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="briefing-actions">
+          <button id="briefing-start" class="btn-primary" type="button">START BATTLE</button>
+          <button id="briefing-close" class="btn-ghost" type="button">RESUME BATTLE</button>
+        </div>
+        <div class="modal-foot">Your side and difficulty apply to the next battle. Battlefield changes at once.</div>
       </div>
     </div>
 

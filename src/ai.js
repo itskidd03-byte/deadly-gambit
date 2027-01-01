@@ -98,28 +98,50 @@ function search(chess, depth, alpha, beta) {
 }
 
 /**
- * Pick a move for Black. Returns { from, to, promotion? } or null.
+ * Pick a move for the AI side. Returns { from, to, promotion? } or null.
  * @param {import('chess.js').Chess} chess
  * @param {number} depth - total plies searched, default 3.
+ * @param {'easy'|'normal'|'hard'} level - difficulty level.
  */
-export function chooseAIMove(chess, depth = 3) {
+export function chooseAIMove(chess, depth = 3, level = 'normal') {
   const moves = chess.moves({ verbose: true });
   if (!moves.length) return null;
+
+  // Easy: sometimes pick any legal move, so new players can win.
+  if (level === 'easy') {
+    if (Math.random() < 0.32) {
+      return toMove(moves[Math.floor(Math.random() * moves.length)]);
+    }
+    depth = Math.min(depth, 2);
+  } else if (level === 'hard') {
+    depth = Math.max(depth, 4);
+  }
+
   orderMoves(moves);
+  const noise = level === 'easy' ? 140 : level === 'hard' ? 1.5 : 5;
+  const aiTurn = chess.turn();
+  const wantsHigh = aiTurn === 'b';
+  // Evaluation is always from Black's point of view.
+  const sign = wantsHigh ? 1 : -1;
 
   let bestScore = -Infinity;
   let best = [];
   for (const m of moves) {
     const mv = toMove(m);
+    const piece = m.piece;
+    // The search uses a fixed Black/White sign, so for a White AI the best
+    // score is the lowest one. Convert to "good for the mover" here.
     chess.move(mv);
-    const score = search(chess, depth - 1, -Infinity, Infinity) + (Math.random() - 0.5) * 5;
+    const raw = search(chess, depth - 1, -Infinity, Infinity);
     chess.undo();
-    if (score > bestScore + 0.5) {
+    const score = raw * sign + (Math.random() - 0.5) * noise;
+    if (score > bestScore + 0.001) {
       bestScore = score;
       best = [mv];
-    } else if (Math.abs(score - bestScore) <= 0.5) {
+    } else if (Math.abs(score - bestScore) <= 0.001) {
       best.push(mv);
     }
   }
+  void piece;
   return best[Math.floor(Math.random() * best.length)] || null;
 }

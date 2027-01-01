@@ -155,19 +155,100 @@ function makeStencilTexture(text, color = '#d9c79d') {
 }
 
 // ---------------------------------------------------------------------------
+// Battlefield themes
+// ---------------------------------------------------------------------------
+
+export const THEMES = {
+  warroom: {
+    label: 'WAR ROOM',
+    background: 0x07080b,
+    fog: 0x07080b,
+    fogDensity: 0.024,
+    exposure: 1.06,
+    hemiSky: 0x9cb4d8,
+    hemiGround: 0x2c1b10,
+    hemiIntensity: 0.72,
+    keyColor: 0xffe1b8,
+    keyIntensity: 2.9,
+    rimColor: 0x74a8ff,
+    rimIntensity: 150,
+    warmColor: 0xffa85c,
+    warmIntensity: 90,
+    fillColor: 0xb9c7de,
+    fillIntensity: 26,
+    candleIntensity: 21,
+    candleColor: 0xffa24f,
+    tableTint: 0xb7a18e,
+    lightTileTint: 0xffffff,
+    darkTileTint: 0xffffff,
+  },
+  night: {
+    label: 'NIGHT OPS',
+    background: 0x03060f,
+    fog: 0x03060f,
+    fogDensity: 0.034,
+    exposure: 0.98,
+    hemiSky: 0x3f5c98,
+    hemiGround: 0x0a0d18,
+    hemiIntensity: 0.62,
+    keyColor: 0x9fc3ff,
+    keyIntensity: 2.0,
+    rimColor: 0x4fd2ff,
+    rimIntensity: 190,
+    warmColor: 0xff8a4a,
+    warmIntensity: 55,
+    fillColor: 0x7f9bd6,
+    fillIntensity: 20,
+    candleIntensity: 30,
+    candleColor: 0xff9b45,
+    tableTint: 0x8fa3c4,
+    lightTileTint: 0xbfd1ec,
+    darkTileTint: 0xa9bcd8,
+  },
+  desert: {
+    label: 'DESERT STORM',
+    background: 0x14100a,
+    fog: 0x1c140c,
+    fogDensity: 0.02,
+    exposure: 1.16,
+    hemiSky: 0xf2d6a2,
+    hemiGround: 0x5a3a1c,
+    hemiIntensity: 0.92,
+    keyColor: 0xfff0c8,
+    keyIntensity: 3.4,
+    rimColor: 0xffb066,
+    rimIntensity: 110,
+    warmColor: 0xffbe6e,
+    warmIntensity: 120,
+    fillColor: 0xf0d8ae,
+    fillIntensity: 32,
+    candleIntensity: 16,
+    candleColor: 0xffb060,
+    tableTint: 0xe2b98c,
+    lightTileTint: 0xffe6bd,
+    darkTileTint: 0xd6a97a,
+  },
+};
+
+// ---------------------------------------------------------------------------
 // World
 // ---------------------------------------------------------------------------
 
 export class World {
   constructor(canvas) {
     this.canvas = canvas;
+    this.coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    this.pixelRatioCap = this.coarse ? 1.25 : 1.6;
+    this.qualityScale = 1;
+    this.perf = { acc: 0, frames: 0, level: 0, warmup: 0 };
+    this.themeName = 'warroom';
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: !this.coarse,
       powerPreference: 'high-performance',
       alpha: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelRatioCap));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -195,6 +276,7 @@ export class World {
     this.buildEnvironment();
     this.buildDust();
     this.buildHighlightMaterials();
+    this.setTheme('warroom');
     this.resize();
   }
 
@@ -204,13 +286,15 @@ export class World {
   buildLights() {
     const hemi = new THREE.HemisphereLight(0x9cb4d8, 0x2c1b10, 0.72);
     this.scene.add(hemi);
+    this.hemiLight = hemi;
 
     // Warm key light with shadows
     const key = new THREE.DirectionalLight(0xffe1b8, 2.9);
     key.position.set(-5.5, 11, 6.5);
     key.target.position.set(0, 0, 0);
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    const shadowSize = this.coarse ? 1024 : 2048;
+    key.shadow.mapSize.set(shadowSize, shadowSize);
     key.shadow.camera.near = 1;
     key.shadow.camera.far = 35;
     key.shadow.camera.left = -7;
@@ -230,6 +314,7 @@ export class World {
     rim.target.position.set(0, 0, 0);
     this.scene.add(rim);
     this.scene.add(rim.target);
+    this.rimLight = rim;
 
     // Warm pool from the front-left, like a battlefield lantern
     const warm = new THREE.SpotLight(0xffa85c, 90, 32, 0.62, 0.95, 1.3);
@@ -237,11 +322,13 @@ export class World {
     warm.target.position.set(0, 0, 0);
     this.scene.add(warm);
     this.scene.add(warm.target);
+    this.warmLight = warm;
 
     // Soft fill so faces stay readable
     const fill = new THREE.PointLight(0xb9c7de, 26, 24, 2);
     fill.position.set(2.5, 5.5, 5);
     this.scene.add(fill);
+    this.fillLight = fill;
   }
 
   // -------------------------------------------------------------------------
@@ -260,6 +347,7 @@ export class World {
     });
     tableTex.repeat.set(4, 4);
     const tableMat = new THREE.MeshStandardMaterial({ map: tableTex, roughness: 0.72, metalness: 0.04, color: 0xb7a18e });
+    this.tableMat = tableMat;
     const table = new THREE.Mesh(new THREE.PlaneGeometry(70, 70), tableMat);
     table.rotation.x = -Math.PI / 2;
     table.position.y = -0.33;
@@ -278,6 +366,8 @@ export class World {
 
     const lightMat = new THREE.MeshStandardMaterial({ map: lightTex, roughness: 0.46, metalness: 0.06, color: 0xffffff });
     const darkMat = new THREE.MeshStandardMaterial({ map: darkTex, roughness: 0.5, metalness: 0.08, color: 0xffffff });
+    this.lightMat = lightMat;
+    this.darkMat = darkMat;
 
     const tileGeo = new THREE.BoxGeometry(0.985, 0.14, 0.985);
     for (const rank of RANKS) {
@@ -493,7 +583,7 @@ export class World {
     light.position.y = 0.7;
     g.add(light);
     this.scene.add(g);
-    return { group: g, light, flame, glow, base: 21, phase: index * 1.7 + 0.5 };
+    return { group: g, light, flame, glow, base: 21, phase: index * 1.7 + 0.5, color: 0xffa24f };
   }
 
   buildCrate(x, y, z, rotY, text, color, scale = 1) {
@@ -664,14 +754,73 @@ export class World {
   }
 
   // -------------------------------------------------------------------------
+  // Themes and performance
+  // -------------------------------------------------------------------------
+  setTheme(name) {
+    const t = THEMES[name] || THEMES.warroom;
+    this.themeName = THEMES[name] ? name : 'warroom';
+    this.scene.background.setHex(t.background);
+    this.scene.fog.color.setHex(t.fog);
+    this.scene.fog.density = t.fogDensity;
+    this.renderer.toneMappingExposure = t.exposure;
+    this.hemiLight.color.setHex(t.hemiSky);
+    this.hemiLight.groundColor.setHex(t.hemiGround);
+    this.hemiLight.intensity = t.hemiIntensity;
+    this.keyLight.color.setHex(t.keyColor);
+    this.keyLight.intensity = t.keyIntensity;
+    this.rimLight.color.setHex(t.rimColor);
+    this.rimLight.intensity = t.rimIntensity;
+    this.warmLight.color.setHex(t.warmColor);
+    this.warmLight.intensity = t.warmIntensity;
+    this.fillLight.color.setHex(t.fillColor);
+    this.fillLight.intensity = t.fillIntensity;
+    if (this.tableMat) this.tableMat.color.setHex(t.tableTint);
+    if (this.lightMat) this.lightMat.color.setHex(t.lightTileTint);
+    if (this.darkMat) this.darkMat.color.setHex(t.darkTileTint);
+    for (const c of this.candles) {
+      c.base = t.candleIntensity;
+      c.light.color.setHex(t.candleColor);
+    }
+  }
+
+  // Lowers resolution, then shadows, when the frame rate stays low.
+  autoTune(dt) {
+    if (!(dt > 0) || dt > 1.5) return;
+    const p = this.perf;
+    p.warmup += dt;
+    if (p.warmup < 2.5) return;
+    p.acc += dt;
+    p.frames++;
+    if (p.acc < 1.6) return;
+    const fps = p.frames / p.acc;
+    p.acc = 0;
+    p.frames = 0;
+    if (fps >= 24 || p.level >= 2) return;
+    p.level++;
+    if (p.level === 1) {
+      this.qualityScale = 0.8;
+      this.resize();
+    } else {
+      this.qualityScale = 0.66;
+      this.renderer.shadowMap.enabled = false;
+      this.keyLight.castShadow = false;
+      this.keyLight.shadow.map = null;
+      this.resize();
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // Overview camera
   // -------------------------------------------------------------------------
-  getOverviewPose(aspect = this.camera.aspect) {
+  getOverviewPose(aspect = this.camera.aspect, flip = false) {
     // Pull the camera back on narrow screens so all 8 files stay in view.
     const safeAspect = Math.max(aspect, 0.4);
     const k = Math.min(2.9, Math.max(1, 4.98 / (4.82 * safeAspect)));
-    const pos = new THREE.Vector3(0, 11.0 * k, 9.0 * k);
+    // Crimson players see the board from their own side.
+    const dir = flip ? -1 : 1;
+    const pos = new THREE.Vector3(0, 11.0 * k, 9.0 * k * dir);
     const target = this.overviewTarget.clone();
+    target.z *= dir;
     return { pos, target };
   }
 
@@ -681,7 +830,8 @@ export class World {
   resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+    const cap = this.pixelRatioCap * this.qualityScale;
+    this.renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio || 1, 0.8), cap));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
