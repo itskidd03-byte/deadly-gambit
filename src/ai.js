@@ -128,7 +128,6 @@ export function chooseAIMove(chess, depth = 3, level = 'normal') {
   let best = [];
   for (const m of moves) {
     const mv = toMove(m);
-    const piece = m.piece;
     // The search uses a fixed Black/White sign, so for a White AI the best
     // score is the lowest one. Convert to "good for the mover" here.
     chess.move(mv);
@@ -142,6 +141,5 @@ export function chooseAIMove(chess, depth = 3, level = 'normal') {
       best.push(mv);
     }
   }
-  void piece;
   return best[Math.floor(Math.random() * best.length)] || null;
 }
