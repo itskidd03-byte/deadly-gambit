@@ -1545,6 +1545,12 @@ body.fps-active.aim-free #scene {
   }
 }
 
+@media (max-width: 1240px) and (min-width: 761px) {
+  .turn-pill {
+    top: 68px;
+  }
+}
+
 @media (max-width: 1000px) {
   .side-panel {
     display: none;
