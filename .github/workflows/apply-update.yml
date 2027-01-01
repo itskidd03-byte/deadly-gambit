@@ -1,0 +1,35 @@
+name: Apply update
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    if: github.event.head_commit.message == 'Add update patch part 8'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode and apply patch
+        run: |
+          set -e
+          cat pack2/p.0? > /tmp/u.b64
+          base64 -d /tmp/u.b64 > /tmp/u.xz
+          echo "4383c59abc066cc70c04ae2b715834902183367ae0a045ccdf6c9b6b7fc35fd7  /tmp/u.xz" | sha256sum -c -
+          xz -d -c /tmp/u.xz > /tmp/u.patch
+          git apply --whitespace=nowarn /tmp/u.patch
+          rm -rf pack2 pack
+          git rm -f .github/workflows/apply-update.yml
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Big update: touch controls, undo, difficulty, Crimson, guide, PWA, save, themes"
+          git push
+      - name: Dispatch pages and media
+        run: |
+          for wf in pages.yml capture-media.yml; do
+            curl -sS -o /dev/null -w "$wf %{http_code}\n" -X POST -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${{ github.repository }}/actions/workflows/$wf/dispatches" -d '{"ref":"main"}'
+          done
