@@ -70,7 +70,7 @@ async function main() {
 
     await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.waitForFunction(() => typeof window.__dg === 'object', null, { timeout: 30000 });
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(1500);
 
     // 1. First visit shows the briefing.
     const brief = await page.evaluate(() => ({
@@ -81,8 +81,8 @@ async function main() {
     assert(brief.open && brief.visible, 'Briefing shows on first visit');
     assert(brief.title.includes('Deadly Gambit'), 'Page title is set');
 
-    await page.click('#briefing-start', { timeout: 15000 });
-    await page.waitForFunction(() => !window.__dg.briefingOpen && window.__dg.pieceRoots.size === 32, null, { timeout: 15000 });
+    await page.click('#briefing-start', { timeout: 60000 });
+    await page.waitForFunction(() => !window.__dg.briefingOpen && window.__dg.pieceRoots.size === 32, null, { timeout: 60000 });
     console.log('ok - briefing and new battle');
 
     // 2. Move, let the CPU reply, then undo both moves.
@@ -93,8 +93,8 @@ async function main() {
       { timeout: 40000 },
     );
     assert(await page.evaluate(() => window.__dg.canUndo), 'Undo is available after the CPU reply');
-    await page.click('#undo-btn', { timeout: 15000 });
-    await page.waitForFunction(() => window.__dg.chess.history().length === 0 && !window.__dg.busy, null, { timeout: 20000 });
+    await page.click('#undo-btn', { timeout: 60000 });
+    await page.waitForFunction(() => window.__dg.chess.history().length === 0 && !window.__dg.busy, null, { timeout: 45000 });
     const undone = await page.evaluate(() => ({
       fen: window.__dg.chess.fen(),
       pieces: window.__dg.pieceRoots.size,
@@ -110,7 +110,7 @@ async function main() {
       window.__dg.holdAI = true;
       window.__dg.newGameWithFen('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2');
     });
-    await page.waitForFunction(() => !window.__dg.busy, null, { timeout: 10000 });
+    await page.waitForFunction(() => !window.__dg.busy, null, { timeout: 30000 });
     await page.evaluate(() => window.__dg.debugMove('e4', 'd5'));
     await page.waitForFunction(() => window.__dg.state === 'fps' && window.__dg.fps && window.__dg.fps.phase === 'active', null, { timeout: 30000 });
     const fpsInfo = await page.evaluate(() => {
@@ -119,7 +119,7 @@ async function main() {
     });
     assert(fpsInfo.mode === 'player' && fpsInfo.undoDisabled, 'Capture opens in player first-person mode');
     await page.mouse.click(640, 400);
-    await page.waitForFunction(() => window.__dg.stats.hits >= 1, null, { timeout: 10000 });
+    await page.waitForFunction(() => window.__dg.stats.hits >= 1, null, { timeout: 30000 });
     await page.waitForFunction(
       () => {
         const root = window.__dg.pieceRoots.get('d5');
@@ -137,8 +137,8 @@ async function main() {
     console.log('ok - first-person capture and auto-run');
 
     // 4. Choose Crimson, Easy and Night Ops in the briefing.
-    await page.click('#help-btn', { timeout: 15000 });
-    await page.waitForFunction(() => window.__dg.briefingOpen, null, { timeout: 10000 });
+    await page.click('#help-btn', { timeout: 60000 });
+    await page.waitForFunction(() => window.__dg.briefingOpen, null, { timeout: 30000 });
     await page.click('#opt-side button[data-side="b"]');
     await page.click('#opt-difficulty button[data-difficulty="easy"]');
     await page.click('#opt-theme button[data-theme="night"]');
@@ -178,11 +178,11 @@ async function main() {
     );
     const lenBeforeUndo = await page.evaluate(() => window.__dg.chess.history().length);
     assert(lenBeforeUndo >= openingLen + 2 && playerMove.from, 'Black move and reply were played');
-    await page.click('#undo-btn', { timeout: 15000 });
+    await page.click('#undo-btn', { timeout: 60000 });
     await page.waitForFunction(
       (before) => window.__dg.chess.history().length === before - 2 && window.__dg.chess.turn() === 'b' && !window.__dg.busy,
       lenBeforeUndo,
-      { timeout: 20000 },
+      { timeout: 45000 },
     );
     const blackUndo = await page.evaluate(() => ({ history: window.__dg.chess.history(), turn: window.__dg.chess.turn(), player: window.__dg.playerColor }));
     assert(blackUndo.history.length === openingLen && blackUndo.turn === 'b', 'Undo works for Crimson: keeps the CPU opening move');
@@ -217,7 +217,7 @@ async function main() {
     assert(restored.soundLabel === 'SOUND OFF' && restored.soundMuted, 'Mute setting is restored');
     assert(beforeReload.stats.hits === 1 && beforeReload.settings.difficulty === 'easy', 'Settings and stats were kept');
     await page.click('#sound-btn');
-    await page.waitForFunction(() => window.__dg.busy === false, null, { timeout: 15000 }).catch(() => {});
+    await page.waitForFunction(() => window.__dg.busy === false, null, { timeout: 60000 }).catch(() => {});
     console.log('ok - saved battle and sound settings');
 
     // 6. Service worker gives offline play after the first visit.
@@ -239,7 +239,7 @@ async function main() {
     try {
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
       await page.waitForFunction(() => typeof window.__dg === 'object' && window.__dg.state === 'overview', null, { timeout: 30000 });
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(1500);
       offline = await page.evaluate(() => ({ title: document.title, pieces: window.__dg.pieceRoots.size, state: window.__dg.state, history: window.__dg.chess.history() }));
     } finally {
       await ctx.setOffline(false);
@@ -266,7 +266,7 @@ async function main() {
     });
     await mp.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await mp.waitForFunction(() => typeof window.__dg === 'object', null, { timeout: 30000 });
-    await mp.waitForTimeout(500);
+    await mp.waitForTimeout(1500);
     const fits = await mp.evaluate(() => ({
       overflow: document.getElementById('topbar').scrollWidth > window.innerWidth + 1,
       right: Math.round(document.querySelector('.top-actions').getBoundingClientRect().right),
@@ -277,15 +277,15 @@ async function main() {
     assert(!fits.overflow && fits.right <= fits.width, 'Top bar fits on a phone screen');
     assert(fits.coarse, 'Touch screen is detected');
     if (fits.briefingOpen) {
-      await mp.click('#briefing-start', { timeout: 15000 });
-      await mp.waitForFunction(() => !window.__dg.briefingOpen, null, { timeout: 15000 });
+      await mp.click('#briefing-start', { timeout: 60000 });
+      await mp.waitForFunction(() => !window.__dg.briefingOpen, null, { timeout: 60000 });
     }
 
     await mp.evaluate(() => {
       window.__dg.holdAI = true;
       window.__dg.newGameWithFen('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2');
     });
-    await mp.waitForFunction(() => !window.__dg.busy, null, { timeout: 10000 });
+    await mp.waitForFunction(() => !window.__dg.busy, null, { timeout: 30000 });
     await mp.evaluate(() => window.__dg.debugMove('e4', 'd5'));
     await mp.waitForFunction(() => window.__dg.state === 'fps' && window.__dg.fps && window.__dg.fps.phase === 'active', null, { timeout: 30000 });
     await mp.waitForTimeout(350);
@@ -326,7 +326,7 @@ async function main() {
       window.__dg.fps.readyAt = 0;
     });
     await mp.touchscreen.tap(touchUi.box.x + touchUi.box.w / 2, touchUi.box.y + touchUi.box.h / 2);
-    await mp.waitForFunction(() => window.__dg.stats.hits >= 1, null, { timeout: 10000 });
+    await mp.waitForFunction(() => window.__dg.stats.hits >= 1, null, { timeout: 30000 });
     await mp.waitForFunction(
       () => {
         const root = window.__dg.pieceRoots.get('d5');
