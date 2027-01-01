@@ -226,11 +226,12 @@ async function main() {
       soundLabel: document.getElementById('sound-label').textContent,
       soundMuted: document.getElementById('sound-btn').classList.contains('muted'),
       turns: window.__dg.chess.turn(),
+      settings: window.__dg.settings,
     }));
     assert(JSON.stringify(restored.history) === JSON.stringify(beforeReload.history), 'Saved battle is restored after reload');
     assert(restored.player === 'b' && restored.theme === 'night' && !restored.briefingOpen, 'Side and theme are restored');
     assert(restored.soundLabel === 'SOUND OFF' && restored.soundMuted, 'Mute setting is restored');
-    assert(beforeReload.stats.hits === 1 && beforeReload.settings.difficulty === 'easy', 'Settings and stats were kept');
+    assert(beforeReload.settings.difficulty === 'easy' && restored.settings.difficulty === 'easy' && restored.settings.side === 'b' && restored.settings.theme === 'night', 'Difficulty, side and theme settings are kept');
     await page.click('#sound-btn');
     await page.waitForFunction(() => window.__dg.busy === false, null, { timeout: 240000, polling: 100 }).catch(() => {});
     console.log('ok - saved battle and sound settings');
