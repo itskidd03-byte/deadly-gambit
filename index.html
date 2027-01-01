@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#07080b" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0d13'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%23e2b463' stroke-width='4'/%3E%3Cpath d='M32 6v12M32 46v12M6 32h12M46 32h12' stroke='%23e2b463' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%23e2b463'/%3E%3C/svg%3E" />
+    <title>Deadly Gambit — First-Person Chess</title>
+    <meta
+      name="description"
+      content="Chess with a first-person twist. Every capture turns into a firefight. 1v1 against the Crimson CPU."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Deadly Gambit 3D chess battlefield"></canvas>
+    <div id="vignette" aria-hidden="true"></div>
+    <div id="grain" aria-hidden="true"></div>
+
+    <div id="cinema-bars" aria-hidden="true">
+      <div class="bar top"></div>
+      <div class="bar bottom"></div>
+    </div>
+
+    <header id="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="15" stroke="currentColor" stroke-width="2.2" />
+            <circle cx="24" cy="24" r="2.4" fill="currentColor" />
+            <path d="M24 3v10M24 35v10M3 24h10M35 24h10" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
+            <path d="M18.5 27.5c1-1.6 1.4-3.2 1.4-4.7 0-2.3-1.2-4-1.2-5.7 0-2 1.7-3.6 5.3-3.6s5.3 1.6 5.3 3.6c0 1.7-1.2 3.4-1.2 5.7 0 1.5.4 3.1 1.4 4.7" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">DEADLY GAMBIT</div>
+          <div class="brand-sub">FIRST-PERSON CHESS</div>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button id="sound-btn" class="icon-btn" type="button" aria-label="Toggle sound" title="Toggle sound">
+          <svg class="icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 9.5v5h3.4L12 18.5v-13L7.4 9.5H4Z" />
+            <path d="M15.5 9c1 .8 1.6 1.9 1.6 3s-.6 2.2-1.6 3M18.2 6.5c1.7 1.5 2.7 3.3 2.7 5.5s-1 4-2.7 5.5" />
+          </svg>
+          <svg class="icon-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 9.5v5h3.4L12 18.5v-13L7.4 9.5H4Z" />
+            <path d="m16 9.5 5 5m0-5-5 5" />
+          </svg>
+          <span class="btn-label" id="sound-label">SOUND ON</span>
+        </button>
+        <button id="new-game-btn" class="btn-outline" type="button">NEW BATTLE</button>
+      </div>
+    </header>
+
+    <div id="turn-pill" class="turn-pill">
+      <span class="turn-dot"></span>
+      <span id="turn-text">YOUR MOVE</span>
+      <span class="turn-sep"></span>
+      <span id="turn-sub" class="turn-sub">IVORY</span>
+    </div>
+
+    <aside id="panel-ivory" class="side-panel ivory" aria-label="Your forces">
+      <div class="panel-head">
+        <span class="side-tag">IVORY</span>
+        <span class="you-tag">YOU</span>
+      </div>
+      <div class="panel-role">White · Human commander</div>
+      <div class="captured-head">
+        <span>ENEMY LOSSES</span>
+        <span id="ivory-score" class="score-pill">+0</span>
+      </div>
+      <div id="ivory-captured" class="captured-tray">
+        <span class="tray-empty">None yet</span>
+      </div>
+      <div class="panel-divider"></div>
+      <div class="section-label">BATTLE LOG</div>
+      <div id="move-log" class="move-log">
+        <div class="log-empty">No shots fired yet.</div>
+      </div>
+    </aside>
+
+    <aside id="panel-crimson" class="side-panel crimson" aria-label="Crimson CPU forces">
+      <div class="panel-head">
+        <span class="side-tag">CRIMSON</span>
+        <span class="you-tag cpu-tag">CPU</span>
+      </div>
+      <div class="panel-role">Black · Machine commander</div>
+      <div class="captured-head">
+        <span>YOUR LOSSES</span>
+        <span id="crimson-score" class="score-pill">+0</span>
+      </div>
+      <div id="crimson-captured" class="captured-tray">
+        <span class="tray-empty">None yet</span>
+      </div>
+      <div class="panel-divider"></div>
+      <div class="section-label">FIELD MANUAL</div>
+      <ul class="field-manual">
+        <li><span class="manual-num">01</span> Select a soldier, then a green dot to move.</li>
+        <li><span class="manual-num">02</span> A red ring is a capture: aim with your gun and shoot.</li>
+        <li><span class="manual-num">03</span> Each rank has its own gun: pawn pistol, rook bazooka, bishop rifle, knight SMG, queen sniper, king shotgun.</li>
+        <li><span class="manual-num">04</span> When Crimson attacks, you watch your soldier fall.</li>
+      </ul>
+    </aside>
+
+    <div id="hint-bar" class="hint-bar">
+      <span class="hint-dot"></span>
+      <span id="hint-text">Select one of your soldiers, then click a glowing square to move.</span>
+    </div>
+
+    <div id="cursor-tip" class="cursor-tip" aria-hidden="true">
+      <div id="cursor-tip-title" class="cursor-tip-title"></div>
+      <div id="cursor-tip-sub" class="cursor-tip-sub"></div>
+    </div>
+
+    <div id="announce" class="announce" aria-live="polite">
+      <div id="announce-small" class="announce-small"></div>
+      <div id="announce-big" class="announce-big"></div>
+    </div>
+
+    <div id="toast" class="toast" role="status"></div>
+
+    <div id="fps-hud" class="fps-hud hidden" aria-hidden="true">
+      <div id="damage-vignette" class="damage-vignette"></div>
+      <div id="scope-overlay" class="scope-overlay" aria-hidden="true">
+        <div class="scope-lens">
+          <span class="scope-line h"></span>
+          <span class="scope-line v"></span>
+          <span class="scope-dot"></span>
+          <span class="scope-tick s1"></span>
+          <span class="scope-tick s2"></span>
+          <span class="scope-tick s3"></span>
+          <span class="scope-tick s4"></span>
+        </div>
+      </div>
+      <div id="fps-banner" class="fps-banner">
+        <div id="fps-kicker" class="fps-kicker">CAPTURE IN PROGRESS</div>
+        <div id="fps-title" class="fps-title">TARGET: BLACK KNIGHT</div>
+        <div class="fps-timer"><div id="fps-timer-fill" class="fps-timer-fill"></div></div>
+      </div>
+
+      <div id="reticle" class="reticle">
+        <span class="ring"></span>
+        <span class="tick t"></span>
+        <span class="tick b"></span>
+        <span class="tick l"></span>
+        <span class="tick r"></span>
+        <span class="dot"></span>
+        <span class="hm hm1"></span>
+        <span class="hm hm2"></span>
+        <span class="hm hm3"></span>
+        <span class="hm hm4"></span>
+      </div>
+
+      <div id="fps-toast" class="fps-toast"></div>
+
+      <div class="fps-bottom">
+        <div class="ammo-wrap">
+          <div class="ammo-label" id="ammo-label">AMMO</div>
+          <div id="ammo-pips" class="ammo-pips"></div>
+        </div>
+        <div id="fps-prompt" class="fps-prompt">MOVE MOUSE TO AIM · CLICK TO FIRE</div>
+        <div id="fps-side" class="fps-side">NO SCOPE · NO MERCY</div>
+      </div>
+    </div>
+
+    <div id="screen-flash" class="screen-flash" aria-hidden="true"></div>
+
+    <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-card">
+        <div class="modal-kicker" id="modal-kicker">BATTLE OVER</div>
+        <div class="modal-title" id="modal-title">CHECKMATE</div>
+        <div class="modal-sub" id="modal-sub">The Crimson king falls.</div>
+        <div class="modal-stats">
+          <div class="stat">
+            <div class="stat-value" id="stat-shots">0</div>
+            <div class="stat-label">SHOTS FIRED</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value" id="stat-accuracy">0%</div>
+            <div class="stat-label">ACCURACY</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value" id="stat-kills">0</div>
+            <div class="stat-label">PIECES SHOT</div>
+          </div>
+        </div>
+        <button id="play-again-btn" class="btn-primary" type="button">PLAY AGAIN</button>
+        <div class="modal-foot">Every capture is a firefight.</div>
+      </div>
+    </div>
+
+    <div id="boot-error" class="boot-error hidden"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
