@@ -26,8 +26,14 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Build app icons
+        run: npm run icons
       - name: Build game
         run: npm run build
+      - name: Install test browser
+        run: npx playwright install --with-deps chromium
+      - name: Smoke test
+        run: npm run smoke
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
