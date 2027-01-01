@@ -28,4 +28,4 @@ npm run dev
 npm run build
 ```
 
-Built with Vite. The GitHub Actions workflow in `.github/workflows/pages.yml` restores, builds and deploys the game to GitHub Pages on every push to `main`.
+Built with Vite. The GitHub Actions workflow in `.github/workflows/pages.yml` builds the game and deploys it to GitHub Pages on every push to `main`.

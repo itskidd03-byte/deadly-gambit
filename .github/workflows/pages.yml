@@ -20,12 +20,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Restore source archive
-        run: |
-          if ls pack/src.part.* >/dev/null 2>&1; then
-            cat pack/src.part.* | base64 -d > /tmp/src.tar.xz
-            tar -xJf /tmp/src.tar.xz -C .
-          fi
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
